@@ -176,8 +176,8 @@ export const localZone = (): string => {
   }
 };
 
-/** Send later's presets: tomorrow 8:00 and Monday 8:00 in the person's zone, and in 1 hour. The labels
- *  are English keys, translated where shown. */
+/** Send later's presets: tomorrow 8:00 and Monday 8:00 in the person's zone, and in 1 hour. On a Sunday tomorrow is
+ *  that Monday, so "Monday 8:00" is left out. The labels are English keys, translated where shown. */
 export function sendLaterPresets(nowMs: number, tz: string): { id: string; label: string; at: number }[] {
   const p = partsIn(nowMs, tz);
   const tomorrow = zonedTime(p.y, p.mo, p.d + 1, 8, 0, tz);
@@ -186,9 +186,20 @@ export function sendLaterPresets(nowMs: number, tz: string): { id: string; label
   const monday = zonedTime(p.y, p.mo, p.d + toMonday, 8, 0, tz);
   return [
     { id: "tomorrow", label: "Tomorrow 8:00", at: tomorrow }, // i18n-ignore: translated where shown
-    { id: "monday", label: "Monday 8:00", at: monday }, // i18n-ignore: translated where shown
+    ...(monday === tomorrow ? [] : [{ id: "monday", label: "Monday 8:00", at: monday }]), // i18n-ignore: translated where shown
     { id: "hour", label: "In 1 hour", at: nowMs + HOUR }, // i18n-ignore: translated where shown
   ];
+}
+
+/** A time picker's rows with every time once: of the rows that set the same minute the first stays (what the person
+ *  typed stands before a preset). A row without a time of its own (a "remind me" preset counts from the send) stays. */
+export function oncePerTime<T extends { at?: number }>(rows: T[]): T[] {
+  const seen = new Set<number>();
+  return rows.filter((r) => {
+    if (typeof r.at !== "number") return true;
+    const minute = Math.floor(r.at / MIN);
+    return !seen.has(minute) && !!seen.add(minute);
+  });
 }
 
 /** "Remind me if no reply" presets. */

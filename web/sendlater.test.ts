@@ -2,7 +2,7 @@
 // reminders that end on a reply.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanRemind, cleanSendAt, cleanZone, DAY, dueSends, followUpStep, HOUR, LATE_MAX, noReplyFirst, noReplyIds, partsIn, pruneItems, remindAt, scheduledList, scheduledOf, secondsLeft, sendLaterPresets, tooLate, undoSecondsOf, zonedTime, type FollowUp, type OutItem } from "./sendlater.ts";
+import { cleanRemind, cleanSendAt, cleanZone, DAY, dueSends, followUpStep, HOUR, LATE_MAX, noReplyFirst, noReplyIds, oncePerTime, partsIn, pruneItems, remindAt, scheduledList, scheduledOf, secondsLeft, sendLaterPresets, tooLate, undoSecondsOf, zonedTime, type FollowUp, type OutItem } from "./sendlater.ts";
 
 const item = (over: Partial<OutItem>): OutItem => ({ id: "k1234567", kind: "reply", thread: "t1", source: "s1", body: { text: "hi" }, createdAt: 0, sendAt: 10_000, undo: true, state: "waiting", ...over });
 
@@ -130,4 +130,34 @@ test("send keys: one per attempt, kept after a lost answer, new after an answer 
   assert.equal(isNetworkError(new Error("HTTP 502")), true, "a proxy's bare 502: the service may have it");
   assert.equal(isNetworkError(new Error("The conversation is gone.")), false);
   assert.equal(isNetworkError(new Error("HTTP 400")), false);
+});
+
+test("on a Sunday tomorrow is Monday: the picker offers that time once", () => {
+  // Sunday 2026-12-13 10:00 in Los Angeles.
+  const sunday = zonedTime(2026, 12, 13, 10, 0, "America/Los_Angeles");
+  const rows = sendLaterPresets(sunday, "America/Los_Angeles");
+  assert.deepEqual(rows.map((p) => p.id), ["tomorrow", "hour"]);
+  assert.equal(rows[0].at, zonedTime(2026, 12, 14, 8, 0, "America/Los_Angeles"));
+  // Saturday: tomorrow is Sunday, Monday is its own row.
+  const saturday = zonedTime(2026, 12, 12, 10, 0, "America/Los_Angeles");
+  assert.deepEqual(sendLaterPresets(saturday, "America/Los_Angeles").map((p) => p.id), ["tomorrow", "monday", "hour"]);
+  // It is the person's Sunday that counts: Sunday 23:30 in Los Angeles is already Monday in Berlin.
+  const late = zonedTime(2026, 12, 13, 23, 30, "America/Los_Angeles");
+  assert.deepEqual(sendLaterPresets(late, "America/Los_Angeles").map((p) => p.id), ["tomorrow", "hour"]);
+  assert.deepEqual(sendLaterPresets(late, "Europe/Berlin").map((p) => p.id), ["tomorrow", "monday", "hour"]);
+});
+
+test("a picker lists every time once: the typed row stays, the preset for the same minute goes", () => {
+  const now = Date.UTC(2026, 11, 11, 18, 0);
+  // "in 1 hour" typed: the reading of the words, then the preset "In 1 hour" for the same time.
+  const rows = [
+    { key: "w0", at: now + HOUR },
+    { key: "tomorrow", at: now + 14 * HOUR },
+    { key: "hour", at: now + HOUR },
+  ];
+  assert.deepEqual(oncePerTime(rows).map((r) => r.key), ["w0", "tomorrow"]);
+  // Seconds apart in the same minute is the same time on the row; the next minute is another one.
+  assert.deepEqual(oncePerTime([{ key: "a", at: now }, { key: "b", at: now + 20_000 }, { key: "c", at: now + 60_000 }]).map((r) => r.key), ["a", "c"]);
+  // "Remind me" presets count from the send and have no time of their own: all of them stay.
+  assert.deepEqual(oncePerTime<{ key: string; at?: number }>([{ key: "1d" }, { key: "3d" }, { key: "1w" }]).map((r) => r.key), ["1d", "3d", "1w"]);
 });

@@ -14,7 +14,7 @@ import { INBOX_COMPOSE } from "./inboxcommands.ts";
 import { remindAtOf, suggestWhen } from "./when.ts";
 import { attemptKey, endAttempt, isNetworkError } from "./sendlater.ts";
 import { SetRow } from "./Settings.tsx";
-import { failedList, localZone, REMIND_PRESETS, scheduledList, scheduledOf, secondsLeft, sendLaterPresets, waitingFollowUp, type FollowUp, type OutBody, type OutItem, type Remind, type UndoSeconds } from "./sendlater.ts";
+import { failedList, localZone, oncePerTime, REMIND_PRESETS, scheduledList, scheduledOf, secondsLeft, sendLaterPresets, waitingFollowUp, type FollowUp, type OutBody, type OutItem, type Remind, type UndoSeconds } from "./sendlater.ts";
 import { channelName, type InboxSource, type InboxThread } from "./inbox-rules.ts";
 
 /** The Inbox's live message (InboxPage.tsx INBOX_EVENT; the same name, kept here so the two files do not import each other). */
@@ -223,20 +223,21 @@ export function TimePicker({ remind = false, onPick, onClose }: { remind?: boole
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  type Row = { key: string; label: string; hint: string; run: () => void };
+  type Row = { key: string; label: string; hint: string; at?: number; run: () => void };
   const rows = useMemo(() => {
     const text = q.trim().toLowerCase();
     const out: Row[] = [];
     if (text) {
-      for (const [i, s] of suggestWhen(text, now).entries()) out.push({ key: `w${i}`, label: s.label, hint: whenAt(s.at, now), run: () => onPick({ at: s.at }) });
+      for (const [i, s] of suggestWhen(text, now).entries()) out.push({ key: `w${i}`, label: s.label, hint: whenAt(s.at, now), at: s.at, run: () => onPick({ at: s.at }) });
       // What suggestWhen does not list ("+3d", an exact date-time): the same reading as a card's reminder.
       const exact = remindAtOf(text, now);
-      if (exact && !out.some((r) => r.hint === whenAt(exact, now))) out.unshift({ key: "exact", label: q.trim(), hint: whenAt(exact, now), run: () => onPick({ at: exact }) });
+      if (exact && !out.some((r) => r.hint === whenAt(exact, now))) out.unshift({ key: "exact", label: q.trim(), hint: whenAt(exact, now), at: exact, run: () => onPick({ at: exact }) });
     }
-    const presets = remind ? REMIND_PRESETS.map((p) => ({ key: p.id, label: tr(p.label), hint: tr("if nobody replies by then"), run: () => onPick({ after: p.after }) })) : sendLaterPresets(now, localZone()).map((p) => ({ key: p.id, label: tr(p.label), hint: whenAt(p.at, now), run: () => onPick({ at: p.at }) }));
+    const presets: Row[] = remind ? REMIND_PRESETS.map((p) => ({ key: p.id, label: tr(p.label), hint: tr("if nobody replies by then"), run: () => onPick({ after: p.after }) })) : sendLaterPresets(now, localZone()).map((p) => ({ key: p.id, label: tr(p.label), hint: whenAt(p.at, now), at: p.at, run: () => onPick({ at: p.at }) }));
     const words = text.split(" ").filter(Boolean);
     for (const p of presets) if (!words.length || words.every((w) => p.label.toLowerCase().split(" ").some((l) => l.startsWith(w)))) out.push(p);
-    return out;
+    // A typed time that a preset sets too ("in 1 hour", "tomorrow 8") shows once, in the person's words.
+    return oncePerTime(out);
   }, [q, now, remind, tr, onPick]);
   const sel = Math.min(active, Math.max(0, rows.length - 1));
   useEffect(() => setActive(0), [q]);
