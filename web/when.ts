@@ -172,7 +172,10 @@ export function parseWhen(text: string, nowMs = Date.now()): number | null {
 export type Tr = (key: string, vars?: Record<string, string | number>) => string;
 const plain: Tr = (k, v) => (v ? k.replace(/\{(\w+)\}/g, (m, x: string) => (x in v ? String(v[x]) : m)) : k);
 
-/** `locale`: the UI language's locale for weekday and month names (undefined: the system's, as the server needs). */
+/** A time in short words: "today 14:00", "tomorrow 9:00", "Wed 14:00" within the days ahead, else with its date. A time
+ *  that has passed ("since your message …", a send that failed) is "today", "yesterday" or its date: a weekday alone
+ *  reads as the coming one, so it never stands for a day behind.
+ *  `locale`: the UI language's locale for weekday and month names (undefined: the system's, as the server needs). */
 export const whenText = (ms: number, nowMs = Date.now(), tr: Tr = plain, locale?: string) => {
   const d = new Date(ms);
   const now = new Date(nowMs);
@@ -180,7 +183,8 @@ export const whenText = (ms: number, nowMs = Date.now(), tr: Tr = plain, locale?
   const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
   if (sameDay(d, now)) return tr('today {time}', { time: timeStr });
   if (sameDay(d, addDays(now, 1))) return tr('tomorrow {time}', { time: timeStr });
-  if (ms - nowMs < 6 * DAY) return `${new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(d)} ${timeStr}`;
+  if (sameDay(d, addDays(now, -1))) return tr('yesterday {time}', { time: timeStr });
+  if (ms > nowMs && ms - nowMs < 6 * DAY) return `${new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(d)} ${timeStr}`;
   return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(d);
 };
 

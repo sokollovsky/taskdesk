@@ -44,6 +44,7 @@ export const DE_TODOS: Record<string, string> = {
   "Next week": "Nächste Woche",
   "today {time}": "heute {time}",
   "tomorrow {time}": "morgen {time}",
+  "yesterday {time}": "gestern {time}",
   "{step} before": "{step} vorher",
   "9:00 (default)": "9:00 (Standard)",
   "Remind me": "Erinnere mich",

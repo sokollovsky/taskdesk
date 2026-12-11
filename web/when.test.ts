@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { parseWhen, suggestWhen } from './when.ts';
+import { parseWhen, suggestWhen, whenText } from './when.ts';
 
 // Friday 20 Nov 2026, 12:08 local time.
 const NOW = new Date(2026, 10, 20, 12, 8).getTime();
@@ -127,4 +127,21 @@ test('autocomplete: short forms complete, unclear input lists every reading', ()
   assert.deepEqual(labels('3pm'), ['3 PM']);
   assert.deepEqual(labels('dec 24'), ['Dec 24']);
   assert.deepEqual(labels('banana'), []);
+});
+
+test('a time that has passed names its day: today, yesterday, else the date (never a weekday alone)', () => {
+  // NOW is Friday 20 Nov 2026, 12:08. The Inbox's "No reply yet · since your message …" shows a time 1, 3 or 7 days back.
+  // Some ICU versions put a narrow no-break space before AM/PM.
+  const en = (ms: number) => whenText(ms, NOW, undefined, 'en-US').replace(/\s/g, ' ');
+  assert.equal(en(d(2026, 11, 20, 9, 5)), 'today 9:05 AM');
+  assert.equal(en(d(2026, 11, 19, 14, 5)), 'yesterday 2:05 PM');
+  // A week back is a Friday too: "Fri 2:05 PM" would read as today.
+  assert.equal(en(d(2026, 11, 13, 14, 5)), 'Fri, Nov 13, 2:05 PM');
+  assert.equal(en(d(2026, 11, 17, 14, 5)), 'Tue, Nov 17, 2:05 PM');
+  assert.equal(en(d(2026, 9, 21, 9, 0)), 'Mon, Sep 21, 9:00 AM');
+  // Ahead, nothing changes: a weekday within the next days, the date after that.
+  assert.equal(en(d(2026, 11, 21, 9, 0)), 'tomorrow 9:00 AM');
+  assert.equal(en(d(2026, 11, 24, 14, 0)), 'Tue 2:00 PM');
+  assert.equal(en(d(2026, 11, 27, 14, 0)), 'Fri, Nov 27, 2:00 PM');
+  assert.equal(whenText(d(2026, 11, 19, 14, 5), NOW, (k, v) => k.replace('yesterday', 'gestern').replace('{time}', String(v?.time)), 'de-DE'), 'gestern 14:05');
 });
